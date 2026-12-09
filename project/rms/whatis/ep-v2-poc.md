@@ -171,6 +171,33 @@ A package Resource might support:
 # POC 3 — Backend
 
 
+We split it into small, verifiable increments. In which each revision must:
+
+1. Introduce at most a small number of new types or methods.
+1. Reuse existing building blocks.
+1. Update the integration application.
+1. Include tests.
+1. Produce a working, verifiable result.
+1. Establish the foundation for the next revision.
+1. **Never** redesign existing building blocks **unless** implementation demonstrates a concrete problem.
+
+| Revision | Focus | Expected result |
+| -- | -- | -- |
+| 3r1 | Backend | Create and inspect Backend instances.                                          |
+| 3r2 | Operation / Backend association | Associate one Operation with one or more Backends, independently of Kind. |
+| 3r3 | Kind association | Associate an existing Kind with its Operation/Backend definitions. |
+| 3r4 | Inheritance | Retrieve inherited associations from a Kind hierarchy. |
+| 3r5 | Override | Override one inherited Backend implementation. |
+| 3r6 | Integration | Use the associations to resolve a Backend for an Operation on a Resource Kind. |
+
+
+---
+---
+---
+---
+---
+---
+
 
 **Objective**
 
@@ -207,3 +234,11 @@ This allows multiple Backends to implement the same Operation for the same Kind.
 **Question:** Should a Backend be associated directly with a `Kind`, or should it be independent and declare the Kinds and Operations it supports?
 
 My recommendation is the second: keep Backend independent, and let it declare its supported Kind/Operation combinations.
+
+
+# POC 3
+
+**scope**
+- read the content of a local file using Go's standard library.
+
+
