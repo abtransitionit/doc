@@ -24,62 +24,59 @@ RMS. A unified Resource Management System
 
 # Project Overview
 
-**RMS (Resource Management System)**, also referred to as *the system to build*, is a software project developed in Go.
-
-Its purpose is to:
-
-- **Provision resources** on target environments.
-- **Operate resources** on target environments.
+**RMS (Resource Management System)** — referred to as *the system to be built* — is a software project developed in Go. Its purpose is to **provision and operate resources** on a target.
 
 # System Architecture
 
-RMS consists of two subsystems:
+RMS comprises two subsystems that are to be unified into a single coherent system.
 
-1. **Declarative System:**
-   - Defines the desired state of resources.
-   - Provisions and operates resources to reach and maintain the desired state.
+1. **Declarative System**
+   - Defines the desired state of one or more resources.
+   - Provisions and operates the resources to reach and maintain that desired state.
 
-2. **Imperative System:**
+2. **Imperative System**
    - Executes operations on resources through explicit instructions.
    - Manages resources through an imperative approach.
 
-The objective is to progressively **unify both subsystems into a single, coherent system**.
 
-# Declarative System
+
+## The Declarative System
 
 **Example:**
 
-- **Desired state:** A target server must have Nginx installed and running.
+- **Desired state:** `Nginx` is installed and running on the target server.
 - **Provisioning:**
-  - RMS checks the target server.
+  - RMS checks that the target server is accessible.
   - RMS installs Nginx if it is missing.
   - RMS ensures Nginx is running.
 
-The declarative system:
-- Describes *what the resource should look like*.
-- Determines and performs the actions required to reach and maintain that state.
+**Summary:**
+- You specify the **desired end state** of a resource without prescribing the individual steps.
+- The declarative system performs whatever actions are required to reach that state.
 
-# Imperative System
+You're right — "A target server" isn't parallel with the declarative example, where the resource was the thing being managed (Nginx). Here's a more symmetric version:
+
+## The Imperative System
 
 **Example:**
 
-- **Resource:** A target server.
-- **Operation:**
+- **Operation:** Install and start `Nginx` on the target server.
+- **Execution:**
   - RMS connects to the target server.
-  - RMS provisions the Nginx package.
-  - RMS executes the command to restart Nginx.
+  - RMS installs the Nginx package.
+  - RMS executes the command to start Nginx.
 
-The imperative system:
-- Operates on resources through explicit instructions.
-- Executes the requested operations in a defined sequence.
+**Summary:**
+- You specify the **explicit instructions** to perform, step by step.
+- The imperative system executes the requested operations.
+
+## Go Structures in This Document
+
+Several `Go` types are used throughout this document to illustrate examples. They do not represent the final types or interfaces that will be used in `RMS`.
 
 # Terminology and Concepts
 
-## Target
-
-RMS uses the following concepts to describe where resources are managed (i.e. provisioned and/or operated).
-
-### Host
+## Host, Cluster, and Target
 
 A **Host** represents an execution environment. It can be:
 
@@ -87,111 +84,69 @@ A **Host** represents an execution environment. It can be:
 - A Virtual Machine (VM).
 - A Container.
 
-### Cluster
-
 A **Cluster** is a collection of Hosts.
 
-### Target
+A **Target** represents the destination on which RMS operates — where resources are provisioned and/or operated. It can be a single **Host** or a **Cluster**.
 
-A **Target** represents the destination on which RMS operates. It can be:
-
-- A single Host.
-- A Cluster (a collection of Hosts).
 
 ## Resource
 
-A **Resource** represents a concrete entity that RMS can provision and/or operate on.
+A **Resource** represents a concrete entity that RMS manages. It:
 
-A Resource:
-
-- Can be provisioned on a Host.
+- Lives on a Host after being provisioned.
 - Can already exist on a Host.
-- Can be the target of an operation.
 - Is described by:
-  - An identity (a path and a name).
-  - A kind.
-  - A Host or context in which it exists or is expected to exist.
+  - An identity (a path or a name).
+  - A **kind**.
+  - A set of attributes.
 
-
-Examples of Resources:
+**Examples of Resources:**
 
 - A file or a folder.
 - A kernel module or a kernel parameter.
 - A VM or a container.
-- A package.
+- An OS package or a package repository.
 
-> **Important:** A VM or a container can be both a Resource and a Host:
-> - As a Resource, it can be provisioned and/or operated on.
-> - As a Host, it can provide an execution environment for other resources.
+> **Important:** A VM or a container can be both a **Resource** and a **Host**:
+> - As a **Resource**, it can be provisioned and/or operated on.
+> - As a **Host**, it can provide an execution environment for other resources.
 
 
 ## Agent
 
-An **Agent** is an entity that interacts with RMS to request or perform resource management operations.
+An **Agent** is the entity that interacts with RMS to request or perform resource management operations. It can be:
 
-An Agent can be:
-
-- A Human.
+- A human.
 - An AI agent.
-- A Script.
-- An Application or another software system.
+- A script.
+- An application.
 - Another automated process.
 
-## Intent
 
-An **Intent** describes what an Agent wants RMS to accomplish (i.e. what the Agent wants RMS to do).
+## Intent and Request
 
-An Intent can be expressed as:
-- A string.
-- A structured object (e.g. a Go struct).
+An **Intent** describes what an **Agent** wants RMS to do or accomplish — a goal, expressed in terms of an **Operation**, a **Resource**, and a **Target**.
 
-Examples of Intents:
+
+**Examples of intents:**
+
 - Install the package `nginx` on server `o1u`.
 - Create the file `./.ssh/config`.
 - Check whether the kernel module `overlay` is active.
 - Add the `PATH` environment variable to the `.bashrc` file.
 
-### Intent Processing
+A **Request** represents an **Operation** that RMS needs to perform on a **Resource** on a **Target**. It:
 
-An Intent can generate one or more Requests.
-
-For example, the Intent: `Install Nginx on server o1u and ensure its service is running`.
-
-Might be translated by RMS into several Requests:
-
-1. `Check server o1u is accessible`
-1. `Install Nginx package`
-1. `Enable the Nginx service`.
-1. `Start the Nginx service`.
-
-### Intent Processing
-
-An Intent can generate one or more Requests.
-
-For example, even a simple Intent such as `Install Nginx on server o1u`.
-
-Might require RMS to generate several Requests:
-
-1. `Check whether server o1u is accessible`.
-2. `Install the Nginx package`.
-3. `Enable the Nginx service`.
-4. `Start the Nginx service`.
-
-The Agent expresses a single Intent, while RMS determines the Requests required to fulfill it.
-
-## Request
-
-A **Request** represents an operation that RMS needs to perform.
-
-A Request:
-- Is an internal representation of an operation within RMS.
+- Is an internal representation within RMS.
 - Provides RMS with a normalized representation of what needs to be done.
-- Is represented as a structured Go object.
-- References a Resource, an Operation, and a Target.
+- References a **Resource**, an **Operation**, and a **Target**.
+- May itself generate additional **Requests** during processing.
 
-Examples of Requests:
+An **Atomic Request** is a **Request** that does not require further decomposition. It is the **unit** RMS actually executes on the **Target**.
 
-```go
+**Examples of Requests**:
+
+```json
 Request{
     Resource:  {Kind: "package", Name: "nginx"},
     Operation: "install",
@@ -211,88 +166,247 @@ Request{
 }
 ```
 
-> **Note:** The Go structures and fields shown in these examples are illustrative only. They do not represent the final data structures or interfaces that will be used in RMS.
 
+### The Process
 
-### Request Processing
-A Request may itself generate additional Requests during processing.
+- An **Intent** may generate one or more **Requests**.
+- A **Request** may generate one or more **Requests** and **Atomic Requests**.
+- **Atomic Requests** are what RMS executes on the **Target**.
 
-For example, processing the Request `Install Nginx` might require RMS to:
+For example, the **Intent** `Install Nginx on server o1u and ensure it is running` might be translated by RMS into several **Requests**:
+
+1. Check whether server `o1u` is accessible.
+2. Install the Nginx package.
+3. Enable the Nginx service.
+4. Start the Nginx service.
+
+The **Request** `Install Nginx package` might itself be translated by RMS into several **Requests**:
 
 1. Check whether the Nginx package is already installed.
 2. Install Nginx if it is missing.
 3. Verify that the installation succeeded.
 
-Each of these additional steps can be represented by its own Request.
+Decomposition continues until the initial **Intent** is reduced to only **Atomic Requests**.
 
+## Resource Kinds
 
+The **Kind** of a resource is a central concept and serves several purposes:
 
-### Atomic request
-An **Atomic Request** 
-- Is the smallest executable unit of work in RMS. 
-- Does not require further decomposition.
-- Represents an Operation to be performed on a Resource, on a Target, through a Backend.
-- Establishes the boundary between request processing and actual execution.
+- It is used to categorize resources.
+- It is used to build a hierarchy.
 
+A **Category** is the top-level kind — the first segment of a kind name. **Every category is itself a kind**.
 
+**Example of categories:**
 
+| name | description |
+| -- | -- |
+| `file`    | Represents a file |
+| `kernel`  | Identifies an object of the Linux kernel |
+| `host`    | Represents a host |
+| `package` | Identifies an OS package object |
 
-## Backend
+**Examples of kinds:**
 
-### The idea
-
-The same operation on the same kind of resource can be performed in **different ways**.
-
-### The definition
-
-A **Backend** 
-- is a named implementation of an operation on a resource. 
-- defines the mechanism used to perform the operation, without changing what the operation is.
-- is not necessarily a single command or executable. 
-- Its implementation can use 
-  - operating-system commands
-  - `Go` libraries
-  - APIs
-  - other mechanisms.
-
-Therefore, multiple Backends can implement the same operation on the same kind of resource, each using a different mechanism (i.e. implementation).
-
-The key distinction is:
-
-- **Operation:** Defines **What** RMS is asked to do.
-- **Backend:** Defines **How** RMS performs that operation.
+| category | kind | description |
+| -- | -- | -- |
+| `file`    | `file/file`       | Represents a linux regular file |
+| `file`    | `file/file/txt`   | Represents a text file |
+| `file`    | `file/regular/structured`   | Represents a structured file (e.g. `json`, `yaml`)|
+| `file`    | `file/folder`        | Represents a directory |
+| `kernel`  | `kernel/module`      | Identifies a Linux kernel module |
+| `kernel`  | `kernel/param`       | Identifies a Linux kernel parameter |
+| `host`    | `host/vm`            | Represents a VM |
+| `host`    | `host/container`     | Represents a container |
+| `package` | `package/repository` | Identifies an OS package repository |
+| `package` | `package/pkg`        | Identifies an OS package |
 
 
 
 
-**Example:**
+### Why the Hierarchy exists
 
-An Agent might express the following Intent:
 
-```go
+Kinds are hierarchical so that **behavior** can be **defined once and inherited**. An operation declared on a kind is available to that kind and to every kind beneath it.
+
+
+For example, an operation **declared** by `file` category is **inherited** to every `file` child kind:
+
+| Kind | operation | applies to |
+| -- | -- | -- |
+| `file`      | <li>**declared**`chmod`, `chown` | a linux file
+| `file/file`| <li>**inherited**: `chmod`, `chown` <li>**declared**: `read`| a regular file | 
+| `file/folder` | <li>**inherited**: `chmod`, `chown` <li>**declared**: -| a directory | 
+| `file/file/txt`| <li>**inherited**: `read`, `chmod`, `chown` `read` <li>**declared**: `replace`, `read`| a text file | 
+| `kernel`      | <li>**declared**: - | a linux kernel object
+| `kernel/module`| <li>**inherited**: - <li>**declared**: `load`, `unload`| a kernel module | 
+| `kernel/param` | <li>**inherited**: - <li>**declared**: `set`, `unset`| a kernel parameter | 
+| `package`      | <li>**declared**: `install`, `remove`| a OS package object
+| `package/repository`| <li>**inherited**: `install`, `remove` <li>**declared**: - | a package repository | 
+| `package/pkg` | <li>**inherited**: `install`, `remove` <li>**declared**: - | an OS package | 
+
+> **note**: This table is illustrative, not exhaustive.
+
+### Rules
+
+- The depth of the hierarchy is not limited.
+- The **category** of a kind is the first segment of the kind.
+- A **category** IS-A **kind**.
+- An **operation** declared by a **kind** is inherited to its **child**
+- All **categories** may inherits a set of operations. E.g.: `inspect`, `create`, `delete`
+
+
+Here's the final cleaned version. Substantive fixes are called out after it.
+
+## Backends
+
+A **Backend** is the **named** implementation of a pair **(kind, operation)**. The same **operation** on the same **kind** can be implemented in **different ways**, and a Backend identifies which one is used.
+
+For example, the kind–operation pair (`package/pkg`, `install`) may have several Backends:
+
+| Kind | Operation | Backend Name | Implementation |
+| -- | -- | -- | -- |
+| `package/pkg` | `install` | `apt`  | Installs the package using the APT package manager |
+| `package/pkg` | `install` | `dnf`  | Installs the package using the DNF package manager |
+| `package/pkg` | `install` | `apk`  | Installs the package using Alpine Package Keeper |
+| `package/pkg` | `install` | `brew` | Installs the package using Homebrew |
+
+The **operation** stays the same (`install`); only the **Backend** changes the underlying implementation.
+
+### More Examples
+
+The pattern applies to any kind–operation pair:
+
+| Kind | Operation | Backend Name | Implementation |
+| -- | -- | -- | -- |
+| `kernel/module` | `load` | `modprobe` | Loads the module using `modprobe` |
+| `kernel/module` | `load` | `insmod`   | Loads the module using `insmod` |
+| `host/container` | `start` | `docker`   | Starts the container using the Docker engine |
+| `host/container` | `start` | `podman`   | Starts the container using Podman |
+| `file/file`      | `read`  | `fs`   | Reads a file from a filesystem |
+| `file/file`      | `read`  | `s3`   | Downloads an object from an S3-compatible bucket |
+| `file/file`      | `read`  | `http` | Downloads a file over HTTP/HTTPS |
+| `file/file`      | `write` | `fs`   | Writes a file onto a filesystem |
+| `file/file`      | `write` | `s3`   | Uploads an object to an S3-compatible bucket |
+
+### Why Backends Exist
+
+Backends separate **what** an operation does from **how** it is done:
+
+- The **Request** says *what* to do — e.g., `install` on `package/pkg`.
+- The **Backend** says *how* — e.g., via `apt`, `dnf`, or `brew`.
+
+This lets RMS target different environments without changing the **Intent**, the **Request**, or the **operation** itself.
+
+### Inheritance
+
+Suppose the following Backends:
+
+| Kind | Operation | Backend Name | Implementation | Source |
+| -- | -- | -- | -- | -- |
+| `file/file` | `read`  | `fs`   | Reads a file from a filesystem | Declared by `file/file` |
+| `file/file` | `read`  | `s3`   | Downloads an object from an S3-compatible bucket | Declared by `file/file` |
+| `file/file` | `read`  | `http` | Downloads a file over HTTP/HTTPS | Declared by `file/file` |
+| `file/file` | `write` | `fs`   | Writes a file onto a filesystem | Declared by `file/file` |
+| `file/file` | `write` | `s3`   | Uploads an object to an S3-compatible bucket | Declared by `file/file` |
+
+When defining the other kinds, the situation is:
+
+| Kind | Operation | Backend Name | Implementation | Source |
+| -- | -- | -- | -- | -- |
+| `file/file`      | `read`  | `fs`   | Reads a file from a filesystem | Declared by `file/file` |
+| `file/file`      | `read`  | `s3`   | Downloads an object from an S3-compatible bucket | Declared by `file/file` |
+| `file/file`      | `read`  | `http` | Downloads a file over HTTP/HTTPS | Declared by `file/file` |
+| `file/file`      | `write` | `fs`   | Writes a file onto a filesystem | Declared by `file/file` |
+| `file/file`      | `write` | `s3`   | Uploads an object to an S3-compatible bucket | Declared by `file/file` |
+| `file/file/txt`  | `read`  | `fs`   | Reads a file from a filesystem | **Inherited** from `file/file` |
+| `file/file/txt`  | `read`  | `s3`   | Downloads an object from an S3-compatible bucket | **Inherited** from `file/file` |
+| `file/file/txt`  | `read`  | `http` | Downloads a file over HTTP/HTTPS | **Inherited** from `file/file` |
+| `file/file/txt`  | `read`  | `mmap` | Reads a file using memory mapping | Declared by `file/file/txt` |
+| `file/file/txt`  | `write` | `fs`   | Writes a file onto a filesystem | **Inherited** from `file/file` |
+| `file/file/txt`  | `write` | `s3`   | Uploads an object to an S3-compatible bucket | **Inherited** from `file/file` |
+
+Here, `file/file/txt`:
+
+- **inherits** the `fs`, `s3`, and `http` Backends for `read`, and the `fs` and `s3` Backends for `write`;
+- **adds** the `mmap` Backend for `read`.
+
+As a result, the kind–operation pair (`file/file/txt`, `read`) has the following Backends:
+
+- `fs`, `s3`, `http` (inherited);
+- `mmap` (declared).
+
+Inheritance flows strictly downward: a child kind inherits from its ancestors but not from its siblings.
+
+### Overriding
+
+Suppose the following Backend:
+
+| Kind | Operation | Backend Name | Implementation | Source |
+| -- | -- | -- | -- | -- |
+| `file/file` | `read` | `fs` | Reads a file from a filesystem | Declared by `file/file` |
+
+When defining the kind `file/file/txt`, the situation is:
+
+| Kind | Operation | Backend Name | Implementation | Source |
+| -- | -- | -- | -- | -- |
+| `file/file`     | `read` | `fs` | Reads a file from a filesystem | Declared by `file/file` |
+| `file/file/txt` | `read` | `fs` | Reads a file from a filesystem | **Inherited** from `file/file` |
+
+Suppose now `file/file/txt` overrides the implementation of `read` / `fs`:
+
+| Kind | Operation | Backend Name | Implementation | Source |
+| -- | -- | -- | -- | -- |
+| `file/file`     | `read` | `fs` | Reads a file from a filesystem | Declared by `file/file` |
+| `file/file/txt` | `read` | `fs` | Reads a file using memory mapping | **Override** by `file/file/txt` |
+
+- For `file/file/txt` and its descendants, Backend `fs` now uses the memory-mapping implementation.
+- The `file/file` implementation remains unchanged on `file/file` itself and on any sibling kind that has not overridden it.
+
+### Rules
+
+- A kind–operation pair may have any number of Backends.
+- A child kind inherits the Backends of its parent kind.
+- A child kind may declare a new Backend.
+- The implementation of an inherited Backend may be overridden.
+
+## Backend implementation 
+A **Backend** implementation defines a mechanism to perform an operation on a resource kind. It can be:
+
+- Go code executed by RMS or another component.
+- A CLI or a sequence of CLI commands.
+- An API request sent to an external system.
+- An execution description telling RMS *what* to run and *how*.
+
+An implementation may also combine several of these mechanisms.
+
+
+## Backend Selection
+
+When an **Agent** expresses the **Intent**:
+
+```
 Install the `nginx` package on server `o1u`.
 ```
 
-RMS converts this Intent into a Request describing 
-- the operation (`install`)
-- the resource (`package: nginx`)
-- the Target (`o1u`).
+RMS first converts this Intent into a **Request** describing:
 
-To fulfill this Request, RMS needs to (automatically) select an appropriate **Backend** that is an implementation of `install` for the resource `package: nginx`. That selection is based on:
-- the resource
-- the operation
-- the target
-- available backend
+- The **operation**: `add`
+- The **resource**: `package/pkg: nginx`
+- The **Target**: `host/vm: o1u`
 
-In that example, depending on the target environment, different Backends could implement the requested operation:
-
-- An `apt`-based Backend.
-- A `dnf`-based Backend.
-
-Both Backends implement the same operation (i.e `install a package`) but use different package managers to perform it.
+RMS then attempts to fulfill the Request in three steps:
 
 
-**Other Examples:**
+1. **Select a Backend.** RMS determines which Backend to use for the kind–operation pair (`package/pkg`, `add`).
+   - An Agent may explicitly specify which Backend to use; if it does, RMS uses that Backend.
+   - If no suitable Backend is available, RMS cannot fulfill the Request.
+1. **Attach the implementation.** RMS records a reference to the selected Backend's implementation on the Request, so the Request now identifies *how* it will be carried out.
+1. **Execute or delegate.** RMS executes the resolved Request, or delegates it to another component.
+
+
+
+### Other Examples
 
 - **Package management — Install a package:**
   - `apt`: Uses `apt` to install the package.
@@ -321,44 +435,18 @@ Both Backends implement the same operation (i.e `install a package`) but use dif
   - `adduser`: Creates the user using the `adduser` command.
   - `api`: Creates the user through an available operating-system or platform API.
 
-### Backend selection
-
-- By default, RMS selects automatically the appropriate Backend, based on 
-  - the Request
-  - the target
-  - the available Backends.
-- When necessary, an Agent can explicitly specify which Backend to use.
-- If no suitable Backend is available, RMS cannot fulfill the Request.
-
 The operation defines **what** RMS is asked to do, while the Backend determines **how** RMS performs an operation
 
 
-### Notes
-
-A Backend provides an implementation of an operation. Depending on the Backend, this implementation can consist of:
-
-- Go code executed by RMS.
-- A shell command or a sequence of commands executed by RMS or on a remote Host.
-- An API request sent to an external system.
-- A combination of different mechanisms.
-
-> **note**: depending on the execution model, either the Backend or RMS executes that implementation.
 
 
+### Request Execution Model
 
-### Execution Model
-
-A Backend **defines how an operation is implemented** on a resource — but it does **not always execute that implementation itself**.
 
  The implementation is executed in one of two ways:
- - **No delegation** — the Backend executes it derectly.
- - **Delegation** — the Backend delegates execution to RMS, which runs it.
+ - **No delegation** — RMS knows how to execute it derectly.
+ - **Delegation**    — RMS needs to delegate to another component.
 
-In the second case, the Backend returns one of the following instead of executing:
-
-- A single command to run.
-- A sequence of commands to run.
-- An execution description telling RMS *what* to run and *how*.
 
 **Examples:**
 
@@ -367,20 +455,18 @@ In the second case, the Backend returns one of the following instead of executin
 - The Backend returns an execution description for running the operation on a remote Host over SSH → **RMS executes**.
 
 **Key idea:** The question is always **who executes the implementation** 
-- the Backend itself
 - RMS, to which the Backend delegates it. 
-
-Either way, the Backend still **defines how the operation is implemented**.
-
-
-### Example of Backends
+- the Backend itself
+- another component
 
 
-Consider the Operation `read` on a resource `file/regular`. Different Backends can implement this Operation in different ways.
+### Example of implementtion
 
-**1. Backend that executes the Operation directly**
+Consider the kind-ope pair (`file/file`,`read`). here are different possible implementations
 
-The Backend implements the `read` Operation using Go's standard `os` package.
+**1. GO code**
+
+A simple go instruction
 
 ```go
 func ReadFile(path string) ([]byte, error) {
@@ -388,7 +474,7 @@ func ReadFile(path string) ([]byte, error) {
 }
 ```
 
-Another possible implementation:
+A more complex code with output
 
 ```go
 func read(r driver.Resource) (backend.Output, error) {
@@ -401,18 +487,18 @@ func read(r driver.Resource) (backend.Output, error) {
 }
 ```
 
-In this case:
+The process:
 
 - RMS invokes the Backend's `read` implementation.
-- The Backend reads the file directly using Go.
-- The Backend returns the result to RMS through `backend.Output`.
+- A component reads the file directly using `Go`.
+- The component returns the result to RMS through `backend.Output`.
 
 The Backend **executes** the operation itself directly and returns the result to RMS as `backend.Output`.
 
 
-**2. Backend that delegates by providing a command**
+**2. shell cli**
 
-The Backend generates a shell command and **delegates execution** to RMS.
+A simple shell instruction
 
 ```go
 func ReadFile(path string) string {
@@ -420,16 +506,15 @@ func ReadFile(path string) string {
 }
 ```
 
-In this case:
+The process:
 
 - RMS invokes the Backend to obtain the command.
 - The Backend returns the command.
 - RMS executes it in the appropriate execution context.
 
-**3. Backend that delegates by providing an execution description**
+**3. execution description**
 
-The Backend gives RMS an execution description specifying how to perform the Operation on a remote Host.
-
+A description of what to do
 ```go
 Execution{
     Command: "cat",
@@ -439,7 +524,7 @@ Execution{
 }
 ```
 
-In this case:
+Process:
 
 - RMS invokes the Backend to obtain the execution description.
 - The Backend specifies the command, arguments, target, and execution method.
@@ -454,29 +539,19 @@ These examples illustrate three possible approaches:
 - The Backend **delegates** operation to RMS by providing a structured execution description for RMS to interpret and execute (or delegate).
 
 
-The Go structures and functions shown above are illustrative only. They do not represent the final interfaces or data structures that will be used in RMS.
-
-### Todo ⚠️
-
-- Can be implemented by one or more Backends, each defining a different mechanism for performing it.
-- Can require parameters.
-- Is implemented by one or more Backends.
-
 # Operation
 
-- An **Operation** represents a type of behavior that RMS can invoke or evaluate on a Resource.
-- A Resource defines the Operations it supports or allows to be performed on it.
-
-## Categories of Operations
-
-An Operation:
-
+An **Operation:** 
+- Represents an **atomic** behavior that RMS can invoke or evaluate on a Resource kind.
 - Defines what can be done with, determined about, or evaluated on a Resource.
 - Can modify a Resource.
 - Can retrieve information about a Resource.
 - Can evaluate a condition or validate a Resource.
 - Describes a reusable behavior.
-- When associated with a specific Resource, represents the behavior requested for that Resource. This association is represented by a Request.
+
+> **note**: A Resource defines the Operations it supports or allows to be performed on it.
+
+## Categories of Operations
 
 Operations can be categorized as follows:
 
@@ -486,7 +561,7 @@ Operations can be categorized as follows:
 
 These categories are descriptive and do not necessarily imply separate types or implementations.
 
-**Examples of Operations:**
+**Examples of Operations:** (associate to `kind`)
 
 - **Package:**
   - Install.
@@ -501,7 +576,7 @@ These categories are descriptive and do not necessarily imply separate types or 
   - Delete.
   - Check whether the file exists.
 
-- **Kernel module:**
+- **Kernel/module:**
   - Load.
   - Unload.
   - Check whether the module is loaded.
@@ -512,7 +587,6 @@ These categories are descriptive and do not necessarily imply separate types or 
   - Restart.
   - Check its status.
 
-The Operation defines **what** is requested, while the Backend defines **how** it is performed.
 
 **Operation Processing:**
 
@@ -524,49 +598,20 @@ The processing flow is:
 4. **RMS:** Selects a suitable Backend to perform each Operation.
 
 
+### Rules
 
-# Kind
+- all category should support **common operations**
 
-A `Kind` 
-- identifies a type of Resource 
-- defines the Operations supported by that type.
-
-Kinds form a hierarchy using path-like names:
-- The Category first segment of Kind; and IS-A kind.
-- A Kind can define Operations it own.
-- A Kind cannot redeclare an inherited Operation **identifier**.
-
-## Kind vs. Operation
-
-- all Category support **common operations**
-
-## Example of kind
-
-| Name | resourceit identifies | 
-| -- | -- |
-| `file`              | a file     |
-| `file/regular`      | a txt file |
-| `file/regular/structure`      | a file json, yaml, toml, |
-| `kernel` | the resource in the kernel Category |
-| `kernel/module` | a kernel module |
-| `kernel/param` | a kernel parameter |
-
-
-# Terminology
-
-- **Category** 
-    - is the first segment of Kind
-    - it is also a Kind that has no parents
-- **Kind** represents the full (kind) hierarchy of a Resource
 
 
 # The big picture
 
-1. RMS receives an Agent's Intent.
-1. RMS translates the Intent into one or more Requests.
-1. A Request can generate additional Requests during processing.
-1. This process eventually produces Atomic Requests.
-1. RMS executes each Atomic Request by performing the specified Operation on the Resource, on the Target, using the selected Backend.
+1. An Agent's invokes RMS passing it its **intent**.
+1. RMS receives the Agent's Intent.
+1. RMS translates the intent into one or more requests.
+1. A Request can generate additional requests during processing.
+1. This process eventually produces atomic requests.
+1. RMS executes or delegates each atomic request to perfom the intent
 
 
 # Execution
