@@ -30,8 +30,8 @@ type picker struct {
 	promptText string
 	defaultVal string
 	entries    []pickEntry
-	custom     func() string       // nil => no "custom" option
-	freeform   func(string) string // nil => pass through
+	custom     func() string
+	freeform   func(string) string
 }
 
 func (p *picker) pick() (string, bool) {
@@ -72,9 +72,17 @@ func (p *picker) pick() (string, bool) {
 
 // ---- generic action ----
 
+type actionScope int
+
+const (
+	scopeTarget actionScope = iota // operates on the currently selected item
+	scopeGroup                     // operates on all items of this kind
+)
+
 type action struct {
 	label string
 	argv  func(item string) []string
+	scope actionScope
 }
 
 func runCmd(name string, args ...string) {
@@ -84,25 +92,49 @@ func runCmd(name string, args ...string) {
 	cmd.Stderr = os.Stderr
 	_ = cmd.Run()
 }
-func shCmd(script string, args ...string) []string {
-	return append([]string{"sh", "-c", script + ` "$@"`, "sh"}, args...)
-}
 
 func runResource(kind string, p *picker, acts []action) {
+	kindLower := strings.ToLower(kind)
+	kindPluralLower := strings.ToLower(kind + "s") // simple English plural; fine for our two kinds
+
 outer:
 	for {
 		item, ok := p.pick()
 		if !ok {
-			return // back to main
+			return
 		}
 		for {
 			fmt.Println()
-			fmt.Printf("=== %s: %s ===\n", kind, item)
-			for i, a := range acts {
-				fmt.Printf("%d) %s\n", i+1, a.label)
+			fmt.Printf("=== %s Management ===\n", kind)
+			fmt.Println()
+			fmt.Printf("Selected %s: %s\n", kindLower, item)
+			fmt.Println()
+
+			// Render menu grouped by scope, continuous numbering.
+			var ordered []action
+			for _, scope := range []actionScope{scopeTarget, scopeGroup} {
+				var inScope []action
+				for _, a := range acts {
+					if a.scope == scope {
+						inScope = append(inScope, a)
+					}
+				}
+				if len(inScope) == 0 {
+					continue
+				}
+				if scope == scopeTarget {
+					fmt.Printf("--- Specific %s ---\n", kindLower)
+				} else {
+					fmt.Printf("--- All %s ---\n", kindPluralLower)
+				}
+				for _, a := range inScope {
+					ordered = append(ordered, a)
+					fmt.Printf("%d) %s\n", len(ordered), a.label)
+				}
+				fmt.Println()
 			}
-			fmt.Printf("b) back -> pick another %s\n", kind)
-			fmt.Println("q) quit")
+			fmt.Println("b) Back")
+			fmt.Println("q) Quit")
 
 			c, err := prompt("Choice: ")
 			if err == io.EOF {
@@ -113,14 +145,14 @@ outer:
 			case "q":
 				os.Exit(0)
 			case "b":
-				continue outer // re-pick item of same type
+				continue outer
 			}
 			n, perr := strconv.Atoi(c)
-			if perr != nil || n < 1 || n > len(acts) {
+			if perr != nil || n < 1 || n > len(ordered) {
 				fmt.Println("Invalid")
 				continue
 			}
-			argv := acts[n-1].argv(item)
+			argv := ordered[n-1].argv(item)
 			runCmd(argv[0], argv[1:]...)
 		}
 	}
@@ -153,24 +185,24 @@ var servicePicker = &picker{
 }
 
 var actionsService = []action{
-	{"list services", func(_ string) []string {
+	{"start", func(s string) []string { return []string{"sudo", "systemctl", "start", s} }, scopeTarget},
+	{"stop", func(s string) []string { return []string{"sudo", "systemctl", "stop", s} }, scopeTarget},
+	{"restart", func(s string) []string { return []string{"sudo", "systemctl", "restart", s} }, scopeTarget},
+	{"is-active", func(s string) []string { return []string{"systemctl", "is-active", s} }, scopeTarget},
+	{"is-enabled", func(s string) []string { return []string{"systemctl", "is-enabled", s} }, scopeTarget},
+	{"is-failed", func(s string) []string { return []string{"systemctl", "is-failed", s} }, scopeTarget},
+	{"status", func(s string) []string { return []string{"sudo", "systemctl", "status", "--no-pager", s} }, scopeTarget},
+	{"logs", func(s string) []string { return []string{"sudo", "journalctl", "-u", s, "-n", "30", "--no-pager"} }, scopeTarget},
+	{"reset-failed", func(s string) []string { return []string{"sudo", "systemctl", "reset-failed", s} }, scopeTarget},
+	{"list all services", func(_ string) []string {
 		return []string{"systemctl", "list-units", "--type=service", "--all", "--no-pager"}
-	}},
+	}, scopeGroup},
 	{"list running services", func(_ string) []string {
 		return []string{"systemctl", "list-units", "--type=service", "--state=running", "--no-pager"}
-	}},
+	}, scopeGroup},
 	{"list failed services", func(_ string) []string {
 		return []string{"systemctl", "list-units", "--type=service", "--state=failed", "--no-pager"}
-	}},
-	{"start", func(s string) []string { return []string{"sudo", "systemctl", "start", s} }},
-	{"stop", func(s string) []string { return []string{"sudo", "systemctl", "stop", s} }},
-	{"restart", func(s string) []string { return []string{"sudo", "systemctl", "restart", s} }},
-	{"is-active", func(s string) []string { return []string{"systemctl", "is-active", s} }},
-	{"is-enabled", func(s string) []string { return []string{"systemctl", "is-enabled", s} }},
-	{"is-failed", func(s string) []string { return []string{"systemctl", "is-failed", s} }},
-	{"status", func(s string) []string { return []string{"sudo", "systemctl", "status", "--no-pager", s} }},
-	{"logs", func(s string) []string { return []string{"sudo", "journalctl", "-u", s, "-n", "30", "--no-pager"} }},
-	{"reset-failed", func(s string) []string { return []string{"sudo", "systemctl", "reset-failed", s} }},
+	}, scopeGroup},
 }
 
 // ---- kernel module config ----
@@ -191,16 +223,19 @@ var kernelModulePicker = &picker{
 		}
 		return name
 	},
-	// freeform: nil => pass through unchanged
 }
 
 var actionsKernelModule = []action{
-	{"list loaded (in memory)", func(_ string) []string { return []string{"lsmod"} }},
-	{"list installed (on disk)", func(_ string) []string { return []string{"find /lib/modules/$(uname -r)/ -type f"} }},
-	{"load", func(m string) []string { return []string{"sudo", "modprobe", m} }},
-	{"unload", func(m string) []string { return []string{"sudo", "modprobe", "-r", m} }},
-	{"info", func(m string) []string { return []string{"modinfo", m} }},
-	{"isloaded", func(m string) []string { return shCmd("lsmod | grep -w --", m) }},
+	{"Load", func(m string) []string { return []string{"sudo", "modprobe", m} }, scopeTarget},
+	{"Unload", func(m string) []string { return []string{"sudo", "modprobe", "-r", m} }, scopeTarget},
+	{"Info", func(m string) []string { return []string{"modinfo", m} }, scopeTarget},
+	{"Is-loaded", func(m string) []string {
+		return []string{"sh", "-c", `lsmod | grep -w -- "$1" || echo "(not loaded)"`, "sh", m}
+	}, scopeTarget},
+	{"List loaded modules", func(_ string) []string { return []string{"lsmod"} }, scopeGroup},
+	{"List installed modules", func(_ string) []string {
+		return []string{"sh", "-c", `ls /lib/modules/$(uname -r)/kernel | head -50`}
+	}, scopeGroup},
 }
 
 // ---- main ----
@@ -223,9 +258,9 @@ func main() {
 		case "q":
 			return
 		case "1":
-			runResource("service", servicePicker, actionsService)
+			runResource("Service", servicePicker, actionsService)
 		case "2":
-			runResource("kernel module", kernelModulePicker, actionsKernelModule)
+			runResource("Kernel Module", kernelModulePicker, actionsKernelModule)
 		default:
 			fmt.Println("Invalid")
 		}
