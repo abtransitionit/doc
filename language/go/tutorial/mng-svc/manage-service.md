@@ -47,10 +47,6 @@
 
 ## Go Files
 
-**manage services**
-- [`mng-svc.go vdeep`](./cmd-deep/mng-svc.go) – mng-svc
-- [`mng-svc.go vchat`](./cmd-gpt/mng-svc.go) – mng-svc
-/Users/max/wkspc/git/doc/language/go/tutorial/mng-svc/cmd-deep/mng-svc.go
 
 **how-to compile**
 - on linux: `go build -o mxtest mxtest.go ./mxtest`
