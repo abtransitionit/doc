@@ -24,5 +24,9 @@
 # Definition
 
 ## Purpose
-A CLI for testing `Go` modules.
+- A CLI for testing `Go` modules.
+- A CLI for testing `Go` binaries.
+
+
+
 

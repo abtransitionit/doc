@@ -12,32 +12,32 @@ import (
 
 var reader = bufio.NewReader(os.Stdin)
 
-// prompt prints label and reads one line from stdin.
 func prompt(label string) (string, error) {
 	fmt.Print(label)
 	line, err := reader.ReadString('\n')
 	return strings.TrimSpace(line), err
 }
 
-// serviceAction is one numbered entry in the service picker.
+// --- service picker ---
+
 type serviceAction struct {
 	label   string
 	resolve func() string
 }
 
-// serviceActions is the single source of truth for the numbered service
-// picker options; the menu and dispatch both iterate it.
 var serviceActions = []serviceAction{
 	{"mxtest.service (default)", func() string { return "mxtest.service" }},
 	{"nginx.service", func() string { return "nginx.service" }},
-	{"custom name", func() string {
-		name, _ := prompt("Enter service name: ")
-		name = strings.TrimSuffix(name, ".service")
-		if name == "" {
-			name = "mxtest"
-		}
-		return name + ".service"
-	}},
+	{"ssh.service", func() string { return "ssh.service" }},
+}
+
+func resolveCustom() string {
+	name, _ := prompt("Enter service name: ")
+	name = strings.TrimSuffix(name, ".service")
+	if name == "" {
+		name = "mxtest"
+	}
+	return name + ".service"
 }
 
 func pickService() string {
@@ -46,19 +46,24 @@ func pickService() string {
 	for i, a := range serviceActions {
 		fmt.Printf("%d) %s\n", i+1, a.label)
 	}
-	fmt.Println("0) quit")
+	customIdx := len(serviceActions) + 1
+	fmt.Printf("%d) custom name\n", customIdx)
+	fmt.Println("q) quit")
 
 	choice, _ := prompt("Service [1]: ")
 	if choice == "" {
 		choice = "1"
 	}
+	if choice == "q" {
+		os.Exit(0)
+	}
 
 	if n, err := strconv.Atoi(choice); err == nil {
 		switch {
-		case n == 0:
-			os.Exit(0)
 		case n >= 1 && n <= len(serviceActions):
 			return serviceActions[n-1].resolve()
+		case n == customIdx:
+			return resolveCustom()
 		}
 	}
 
@@ -67,15 +72,13 @@ func pickService() string {
 	return name + ".service"
 }
 
-// action describes one menu entry: its label and how to build its argv
-// for a given service name.
+// --- action menu ---
+
 type action struct {
 	label string
 	argv  func(svc string) []string
 }
 
-// actions is the single source of truth: it drives both the printed menu
-// and the dispatch switch below.
 var actions = []action{
 	{"start", func(s string) []string { return []string{"sudo", "systemctl", "start", s} }},
 	{"stop", func(s string) []string { return []string{"sudo", "systemctl", "stop", s} }},
@@ -88,8 +91,6 @@ var actions = []action{
 	{"reset-failed", func(s string) []string { return []string{"sudo", "systemctl", "reset-failed", s} }},
 }
 
-// runCmd runs a command attached to the terminal so sudo prompts work.
-// Errors are intentionally ignored to mirror the script's `|| true`.
 func runCmd(name string, args ...string) {
 	cmd := exec.Command(name, args...)
 	cmd.Stdin = os.Stdin
@@ -107,8 +108,8 @@ func main() {
 		for i, a := range actions {
 			fmt.Printf("%d) %s\n", i+1, a.label)
 		}
-		fmt.Printf("%d) change service\n", len(actions)+1)
-		fmt.Println("0) quit")
+		fmt.Println("b) back -> go back to the menu to select service")
+		fmt.Println("q) quit")
 
 		c, err := prompt("Choice: ")
 		if err == io.EOF {
@@ -116,22 +117,21 @@ func main() {
 			return
 		}
 
+		switch c {
+		case "q":
+			return
+		case "b":
+			svc = pickService()
+			continue
+		}
+
 		n, perr := strconv.Atoi(c)
-		if perr != nil {
+		if perr != nil || n < 1 || n > len(actions) {
 			fmt.Println("Invalid")
 			continue
 		}
 
-		switch {
-		case n == 0:
-			return
-		case n >= 1 && n <= len(actions):
-			argv := actions[n-1].argv(svc)
-			runCmd(argv[0], argv[1:]...)
-		case n == len(actions)+1:
-			svc = pickService()
-		default:
-			fmt.Println("Invalid")
-		}
+		argv := actions[n-1].argv(svc)
+		runCmd(argv[0], argv[1:]...)
 	}
 }
