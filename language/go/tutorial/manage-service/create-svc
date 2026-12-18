@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SERVICE_NAME="mxtest.service"
+UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}"
+
+if [ -e "$UNIT_FILE" ]; then
+    echo "service already exists"
+    exit 0
+fi
+
+cat <<'EOF' > "$UNIT_FILE"
+[Unit]
+Description=Dummy service for testing Go service controls
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/bin/sh -c 'while true; do echo "gotest heartbeat $(date)"; sleep 5; done'
+Restart=no
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+chmod 0644 "$UNIT_FILE"
+systemctl daemon-reload
+echo "created $UNIT_FILE and reloaded systemd"

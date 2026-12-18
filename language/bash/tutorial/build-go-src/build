@@ -1,0 +1,162 @@
+# ---------- Usage ----------------------------------------------------------
+#
+# Purpose: Vet and Test or Build a go project
+#
+# Usage: <CLI> folder_project [folder_to_main [-- | cli_out_path] [params...] ]
+#   <CLI> folder_project
+#       vet + test
+#
+#   <CLI> folder_project folder_to_main --           [param1 param2 ...]
+#       vet + test + go run (from internal build)
+#
+#   <CLI> folder_project folder_to_main cli_out_path [param1 param2 ...]
+#       vet + test + build + run (from output CLI)
+#
+# Examples:
+#   # vet + test
+#   ~/wkspc/git/build go-tutorial
+#
+#   # vet + test + go run
+#   ~/wkspc/git/build go-tutorial cmd/tuto --        arg1 arg2 arg3
+#
+#   # vet + test + build + run
+#   ~/wkspc/git/build go-tutorial cmd/tuto /tmp/tuto arg1 arg2 arg3
+#
+# Notes:
+#  - The CLI can be launched from anywhere 
+
+
+# ---------- prerequisit - require rc file ----------------------------------------------------------
+
+# define var - source file containing some shell functions
+lSOURCE_FILE_NAME=".zshrc"
+lSOURCE_FILE_PATH="${HOME}/${lSOURCE_FILE_NAME}"
+# check file to source exists
+[ -f "${lSOURCE_FILE_PATH}" ] && source "${lSOURCE_FILE_PATH}" || { error "file to source ${lSOURCE_FILE_PATH} not found or missing"; exit 1; }
+
+# ---------- prerequisit - require functions in rc file ----------------------------------------------------------
+
+command -v info  >/dev/null || { echo "missing function info in ${lSOURCE_FILE_PATH}"; exit 1; }
+command -v error >/dev/null || { echo "missing function error in ${lSOURCE_FILE_PATH}"; exit 1; }
+command -v warn >/dev/null  || { echo "missing function warn in ${lSOURCE_FILE_PATH}"; exit 1; }
+command -v exists_file >/dev/null || { echo "missing function exists_file in ${lSOURCE_FILE_PATH}"; exit 1; }
+command -v exists_folder >/dev/null  || { echo "missing function exists_folder in ${lSOURCE_FILE_PATH}"; exit 1; }
+
+# ---------- define var SDEF - related to go project ------------------------------------------
+
+# lPRJ_GIT_URL="github.com/abtransitionit"
+lPRJ_WKSPC="${HOME}/wkspc/git"
+
+# ---------- define var UDEF - related to go project ------------------------------------------
+
+lPRJ_FOLDER_NAME="${1}"         # related to lPRJ_WKSPC
+lPRJ_REL_FOLDER_MAIN="${2}"     # related to lPRJ_FOLDER_NAME
+lCLI_OUT_FULLPATH=${3}
+lGO_CLI_PARAMS="${@:4}"
+lPRJ_FOLDER_PATH="${lPRJ_WKSPC}/${lPRJ_FOLDER_NAME}"
+lPRJ_MAIN_PATH="${lPRJ_WKSPC}/${lPRJ_FOLDER_NAME}/${lPRJ_REL_FOLDER_MAIN}"
+
+
+# ---------- manage SHELL CLI arguments  ----------------------------------------------------------
+lUSAGE="$(basename "$0")  folder_project [folder_to_main [-- | cli_out_path] [params...] ]"
+
+
+case $# in
+    0)
+        lMSG="No args provided. Syntax: ${lUSAGE}"
+        warn ${lMSG}
+        exit 0
+        ;;
+    1)
+        lMSG="vet → test"
+        lTASK="check"
+        ;;
+    2)
+        lMSG="Invalid argument count. Syntax: ${lUSAGE}"
+        warn ${lMSG}
+        exit 0
+        ;;
+    *)  
+        # lPRJ_REL_FOLDER_MAIN="${3}"  
+        if [ "${3}" == "--" ]; then
+            lTASK="run"
+            lMSG="vet + test + run (internal Go build)"
+        else
+            lTASK="build"
+            lMSG="vet + test + build (output CLI)"
+        fi
+        ;;
+esac
+
+# ---------- manage AGENT INTENT  ----------------------------------------------------------
+
+intent "Task : $lTASK → $lMSG"
+
+# ---------- DEBUG INFO  ----------------------------------------------------------
+
+[ ! -z ${lPRJ_WKSPC} ] && debug "project workspace: ${lPRJ_WKSPC}"
+[ ! -z ${lPRJ_FOLDER_PATH} ] && debug "project folder: ${lPRJ_FOLDER_PATH}"
+[ ! -z ${lPRJ_REL_FOLDER_MAIN} ] && debug   "main() folder : ${lPRJ_MAIN_PATH}"
+[ ! -z ${lCLI_OUT_FULLPATH} ] && [ ${lCLI_OUT_FULLPATH} != "--" ] && debug   "output CLI : ${lCLI_OUT_FULLPATH}"
+[ ! -z "${lGO_CLI_PARAMS}" ] && debug   "GO CLI parameters : ${lGO_CLI_PARAMS}"
+
+
+
+# ---------- check according to USE CASE ----------------------------------------------------------
+## ALL USE CASE
+exists_folder "${lPRJ_WKSPC}" || exit 1
+exists_folder "${lPRJ_FOLDER_PATH}" || exit 1
+
+
+
+## SPECIFIC USE CASE
+case "${lTASK}" in
+    run)
+        exists_folder "${lPRJ_MAIN_PATH}" || exit 1
+        ;;
+    build)
+        exists_folder "${lPRJ_MAIN_PATH}" || exit 1
+        exists_folder "$(dirname ${lCLI_OUT_FULLPATH})" || exit 1
+        # exists_folder "${lPRJ_MAIN_PATH}" || exit 1
+        ;;
+esac
+
+
+# ---------- COMMON TASK  ----------------------------------------------------------
+lWORK="checking code syntax"; intent "${lWORK} ..."
+(
+    cd "${lPRJ_WKSPC}" || { error "folder ${lPRJ_WKSPC} not exists"; exit 1; }
+    go -C "${lPRJ_FOLDER_PATH}" vet ./...        || { error "${lWORK} ... failed"; exit 1; }
+) || exit 1 # <--- Catches the subshell's exit code and exit the main
+ok "${lWORK} ... done"
+
+lWORK="launching test"; intent "${lWORK} ..."
+(
+    cd "${lPRJ_WKSPC}" ||  { error "folder ${lPRJ_WKSPC} not exists"; exit 1; }
+    go -C "${lPRJ_FOLDER_PATH}" test ./...        || { error "${lWORK} ... failed"; exit 1; }
+) || exit 1 # <--- Catches the subshell's exit code and exit the main
+ok "${lWORK} ... done"
+
+
+# ---------- SPECIFIC TASK  ----------------------------------------------------------
+case "${lTASK}" in
+    run)
+        lWORK="running code from internal build"; intent "${lWORK} ..."
+        (
+            cd "${lPRJ_WKSPC}" || { error "folder ${lPRJ_WKSPC} not exists"; exit 1; }
+            go -C "${lPRJ_FOLDER_PATH}" run "./${lPRJ_REL_FOLDER_MAIN}" "${lGO_CLI_PARAMS}" }  
+        ) || exit 1 # <--- Catches the subshell's exit code and exit the main  
+        ok "${lWORK} ... done"
+        ;;
+    build)
+        lWORK="building binaries"; intent "${lWORK} ..."
+        (
+            cd "${lPRJ_WKSPC}" || { error "folder ${lPRJ_WKSPC} not exists"; exit 1; }
+            go build -C "${lPRJ_FOLDER_PATH}" -a -o "${lCLI_OUT_FULLPATH}" "./${lPRJ_REL_FOLDER_MAIN}" || { error "building binary failed"; exit 1; }  
+        ) || exit 1 # <--- Catches the subshell's exit code and exit the main    
+        ok "building binaries ... done"
+        info "builded binary ${lCLI_OUT_FULLPATH} from source code in ${lPRJ_MAIN_PATH}"
+        ;;
+esac
+
+

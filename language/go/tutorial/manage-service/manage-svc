@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+SVC="mxtest.service"
+
+pick_service() {
+  echo ""
+  echo "=== Select service ==="
+  echo "1) mxtest.service (default)"
+  echo "2) custom name"
+  read -rp "Service [1]: " choice
+
+  case "${choice:-1}" in
+    1) SVC="mxtest.service" ;;
+    2)
+      read -rp "Enter service name: " name
+      name="${name%.service}"
+      SVC="${name:-mxtest}.service"
+      ;;
+    *)
+      name="${choice%.service}"
+      SVC="${name}.service"
+      ;;
+  esac
+}
+
+pick_service
+
+while true; do
+  echo ""
+  echo "=== $SVC ==="
+  echo "1) start"
+  echo "2) stop"
+  echo "3) restart"
+  echo "4) is-active"
+  echo "5) is-enabled"
+  echo "6) is-failed"
+  echo "7) status"
+  echo "8) logs"
+  echo "9) reset-failed"
+  echo "10) change service"
+  echo "0) quit"
+  read -rp "Choice: " c
+
+  case "$c" in
+    1) sudo systemctl start "$SVC" ;;
+    2) sudo systemctl stop "$SVC" ;;
+    3) sudo systemctl restart "$SVC" ;;
+    4) systemctl is-active "$SVC" || true ;;
+    5) systemctl is-enabled "$SVC" || true ;;
+    6) systemctl is-failed "$SVC" || true ;;
+    7) sudo systemctl status --no-pager "$SVC" || true ;;
+    8) sudo journalctl -u "$SVC" -n 30 --no-pager ;;
+    9) sudo systemctl reset-failed "$SVC" ;;
+    10) pick_service ;;
+    0) break ;;
+    *) echo "Invalid" ;;
+  esac
+done

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SERVICE_NAME="mxtest.service"
+UNIT_FILE="/etc/systemd/system/${SERVICE_NAME}"
+
+# Check if unit exists in systemd or as a file/symlink on disk
+unit_known=false
+if systemctl list-unit-files --no-legend "$SERVICE_NAME" 2>/dev/null | grep -q "^${SERVICE_NAME}\b"; then
+    unit_known=true
+fi
+
+if [ ! -e "$UNIT_FILE" ] && [ ! -L "$UNIT_FILE" ] && [ "$unit_known" = false ]; then
+    echo "service does not exist"
+    exit 0
+fi
+
+# Stop if currently active or in a failed state
+if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null || systemctl is-failed --quiet "$SERVICE_NAME" 2>/dev/null; then
+    systemctl stop "$SERVICE_NAME"
+fi
+
+# Disable if enabled
+if systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null; then
+    systemctl disable "$SERVICE_NAME" >/dev/null
+fi
+
+# Remove unit file or symlink if present
+if [ -e "$UNIT_FILE" ] || [ -L "$UNIT_FILE" ]; then
+    rm -f "$UNIT_FILE"
+fi
+
+# Clear any cached failed state and reload systemd
+systemctl reset-failed "$SERVICE_NAME" 2>/dev/null || true
+systemctl daemon-reload
+
+echo "removed $SERVICE_NAME"
