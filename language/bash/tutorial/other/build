@@ -21,12 +21,12 @@ done
 
 
 # ---------- define hard-coded vars --------------------------
+lHOST_O1U="o1u"
+lSRC_DEFAULT="${HOME}/wkspc/git/doc/language/go/tutorial/mng-svc/cmd-deep/mng-svc.go" # default file to build
 
 # ---------- define agent-input vars --------------------------
-lREMOTE_HOST="${2:-o1u}" # defaulted to o1u
-
-# minimal args: $1 = path to .go file, $2 = remote host
-lSRC_FULLPATH="${1:-${HOME}/wkspc/git/doc/language/go/tutorial/mng-svc/mng-svc.go}" # defaulted
+lREMOTE_HOST="${2:-${lHOST_O1U}}"     # defaulted
+lSRC_FULLPATH="${1:-${lSRC_DEFAULT}}" # defaulted 
 
 lPRJ_WKSPC="$(cd "$(dirname "${lSRC_FULLPATH}")/.." && pwd)"
 lPRJ_FOLDER_PATH="$(cd "$(dirname "${lSRC_FULLPATH}")" && pwd)"
