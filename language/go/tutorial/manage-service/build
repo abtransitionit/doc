@@ -20,7 +20,7 @@ for fn in info error warn ok intent debug exists_file exists_folder; do
 done
 
 
-# ---------- define var SDEF - related to go project --------------------------
+# ---------- define hard-coded vars --------------------------
 
 # lPRJ_GIT_URL="github.com/abtransitionit"
 lPRJ_WKSPC="${HOME}/wkspc/git/doc/language/go/tutorial"

@@ -25,6 +25,7 @@ func pickService() string {
 	fmt.Println("=== Select service ===")
 	fmt.Println("1) mxtest.service (default)")
 	fmt.Println("2) custom name")
+	fmt.Println("q) quit")
 
 	choice, _ := prompt("Service [1]: ")
 	if choice == "" {
@@ -32,6 +33,8 @@ func pickService() string {
 	}
 
 	switch choice {
+	case "q":
+		os.Exit(0)
 	case "1":
 		return "mxtest.service"
 	case "2":
@@ -45,6 +48,7 @@ func pickService() string {
 		name := strings.TrimSuffix(choice, ".service")
 		return name + ".service"
 	}
+	return "" // unreachable; satisfies the compiler
 }
 
 // runCmd runs a command attached to the terminal so sudo prompts work.
@@ -73,7 +77,7 @@ func main() {
 		fmt.Println("8) logs")
 		fmt.Println("9) reset-failed")
 		fmt.Println("10) change service")
-		fmt.Println("0) quit")
+		fmt.Println("q) quit")
 
 		c, err := prompt("Choice: ")
 		if err == io.EOF {
@@ -102,7 +106,7 @@ func main() {
 			runCmd("sudo", "systemctl", "reset-failed", svc)
 		case "10":
 			svc = pickService()
-		case "0":
+		case "q":
 			return
 		default:
 			fmt.Println("Invalid")

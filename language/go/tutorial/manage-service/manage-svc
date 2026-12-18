@@ -6,9 +6,11 @@ pick_service() {
   echo "=== Select service ==="
   echo "1) mxtest.service (default)"
   echo "2) custom name"
+  echo "0) quit"
   read -rp "Service [1]: " choice
 
   case "${choice:-1}" in
+    0) exit 0 ;;
     1) SVC="mxtest.service" ;;
     2)
       read -rp "Enter service name: " name
