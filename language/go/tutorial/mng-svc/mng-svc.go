@@ -40,9 +40,15 @@ type picker struct {
 }
 
 // pick renders the picker menu and returns the chosen value.
-// The bool is true on a valid selection, false if the user pressed "b" to go back.
+//
+// Returns:
+//   - item:  the selected value (empty in group mode)
+//   - group: true if the user chose "g) group" (act on the whole set, no specific item)
+//   - ok:    false if the user pressed "b" to go back one level
+//
 // "q" exits the process; an empty line returns the configured default.
-func (p *picker) pick() (string, bool) {
+// allowGroup controls whether the "g) group" option is offered.
+func (p *picker) pick(allowGroup bool) (item string, group bool, ok bool) {
 	fmt.Println()
 	fmt.Printf("=== %s ===\n", p.title)
 	for i, e := range p.entries {
@@ -52,30 +58,36 @@ func (p *picker) pick() (string, bool) {
 	if p.custom != nil {
 		fmt.Printf("%d) custom\n", customIdx)
 	}
+	if allowGroup {
+		fmt.Println("g) group")
+	}
 	fmt.Println("b) back")
 	fmt.Println("q) quit")
 
 	choice, _ := prompt(p.promptText + ": ")
+	if choice == "g" && allowGroup {
+		return "", true, true
+	}
 	switch choice {
 	case "":
-		return p.defaultVal, true
+		return p.defaultVal, false, true
 	case "q":
 		os.Exit(0)
 	case "b":
-		return "", false
+		return "", false, false
 	}
 	if n, err := strconv.Atoi(choice); err == nil {
 		if n >= 1 && n <= len(p.entries) {
-			return p.entries[n-1].resolve(), true
+			return p.entries[n-1].resolve(), false, true
 		}
 		if p.custom != nil && n == customIdx {
-			return p.custom(), true
+			return p.custom(), false, true
 		}
 	}
 	if p.freeform != nil {
 		choice = p.freeform(choice)
 	}
-	return choice, true
+	return choice, false, true
 }
 
 // ---- generic action ----
@@ -170,17 +182,27 @@ func selectAndRun(label string, ways []way, item string) {
 }
 
 // runResource drives the select-then-act loop for one resource kind.
-// It picks an item via the picker, renders actions grouped by scope with
-// continuous numbering (the Specific header names the selected item),
-// and runs the chosen action (or lets the user pick a way when multiple exist)
-// until the user presses "b" (re-pick) or "q".
+//
+// Normal mode: shows both the "Specific X → item" and "All X" sections.
+// Group mode (user chose "g) group"): shows only the "All X" section with
+// the same numbering as in normal mode (so e.g. "list all services" is
+// still 10). B in the action menu returns to the picker in both modes.
 func runResource(kind string, p *picker, acts []action) {
 	kindLower := strings.ToLower(kind)
 	kindPluralLower := strings.ToLower(kind + "s")
 
+	// Only offer "g) group" if there are actually group-scoped actions.
+	hasGroupActions := false
+	for _, a := range acts {
+		if a.scope == scopeGroup {
+			hasGroupActions = true
+			break
+		}
+	}
+
 outer:
 	for {
-		item, ok := p.pick()
+		item, group, ok := p.pick(hasGroupActions)
 		if !ok {
 			return
 		}
@@ -189,27 +211,55 @@ outer:
 			fmt.Printf("=== %s Management ===\n", kind)
 			fmt.Println()
 
-			var ordered []action
+			// Full menu ordering: all target-scoped first, then all group-scoped.
+			// Group mode shows only the group portion but uses the same numbers,
+			// so "list all services" is always 10 regardless of mode.
+			var fullOrdered []action
 			for _, scope := range []actionScope{scopeTarget, scopeGroup} {
-				var inScope []action
 				for _, a := range acts {
 					if a.scope == scope {
-						inScope = append(inScope, a)
+						fullOrdered = append(fullOrdered, a)
 					}
 				}
-				if len(inScope) == 0 {
-					continue
-				}
-				if scope == scopeTarget {
-					fmt.Printf("--- Specific %s → %s ---\n", kindLower, item)
-				} else {
-					fmt.Printf("--- All %s ---\n", kindPluralLower)
-				}
-				for _, a := range inScope {
-					ordered = append(ordered, a)
-					fmt.Printf("%d) %s\n", len(ordered), a.label)
+			}
+
+			choiceMap := make(map[int]action)
+
+			if group {
+				// Group mode: display only group-scoped actions, keeping full numbers.
+				fmt.Printf("--- All %s ---\n", kindPluralLower)
+				for i, a := range fullOrdered {
+					if a.scope == scopeGroup {
+						fmt.Printf("%d) %s\n", i+1, a.label)
+						choiceMap[i+1] = a
+					}
 				}
 				fmt.Println()
+			} else {
+				// Normal mode: both sections, sequential numbering.
+				num := 0
+				for _, scope := range []actionScope{scopeTarget, scopeGroup} {
+					var inScope []action
+					for _, a := range acts {
+						if a.scope == scope {
+							inScope = append(inScope, a)
+						}
+					}
+					if len(inScope) == 0 {
+						continue
+					}
+					if scope == scopeTarget {
+						fmt.Printf("--- Specific %s → %s ---\n", kindLower, item)
+					} else {
+						fmt.Printf("--- All %s ---\n", kindPluralLower)
+					}
+					for _, a := range inScope {
+						num++
+						fmt.Printf("%d) %s\n", num, a.label)
+						choiceMap[num] = a
+					}
+					fmt.Println()
+				}
 			}
 			fmt.Println("b) Back")
 			fmt.Println("q) Quit")
@@ -226,11 +276,11 @@ outer:
 				continue outer
 			}
 			n, perr := strconv.Atoi(c)
-			if perr != nil || n < 1 || n > len(ordered) {
+			a, valid := choiceMap[n]
+			if perr != nil || !valid {
 				fmt.Println("Invalid")
 				continue
 			}
-			a := ordered[n-1]
 			selectAndRun(a.label, a.ways, item)
 		}
 	}
