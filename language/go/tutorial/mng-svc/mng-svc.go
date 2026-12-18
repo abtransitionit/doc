@@ -131,35 +131,41 @@ func runCmd(name string, args ...string) {
 	_ = cmd.Run()
 }
 
-// selectWay returns the argv to run for the given action.
-// One way: returned directly, no prompt. Several: the user is prompted.
-// Returns (nil, false) if the user chose "b" to cancel.
-func selectWay(label string, ways []way, item string) ([]string, bool) {
+// selectAndRun executes the action for the given item.
+// Single-way actions run immediately with no prompt.
+// Multi-way actions loop on the way selector: after each run the user
+// stays in the selector and can try another way, until "b" returns to
+// the action menu. Invalid input re-prompts.
+func selectAndRun(label string, ways []way, item string) {
 	if len(ways) == 1 {
-		return ways[0].argv(item), true
+		argv := ways[0].argv(item)
+		runCmd(argv[0], argv[1:]...)
+		return
 	}
-	fmt.Println()
-	fmt.Printf("=== %s — choose a way ===\n", label)
-	for i, w := range ways {
-		l := w.label
-		if l == "" {
-			l = fmt.Sprintf("way %d", i+1)
-		}
-		fmt.Printf("%d) %s\n", i+1, l)
-	}
-	fmt.Println("b) back")
-
 	for {
+		fmt.Println()
+		fmt.Printf("=== %s — choose a way ===\n", label)
+		for i, w := range ways {
+			l := w.label
+			if l == "" {
+				l = fmt.Sprintf("way %d", i+1)
+			}
+			fmt.Printf("%d) %s\n", i+1, l)
+		}
+		fmt.Println("b) back")
+
 		c, _ := prompt("Way: ")
 		if c == "b" || c == "" {
-			return nil, false
+			return
 		}
 		n, err := strconv.Atoi(c)
 		if err != nil || n < 1 || n > len(ways) {
 			fmt.Println("Invalid")
 			continue
 		}
-		return ways[n-1].argv(item), true
+		argv := ways[n-1].argv(item)
+		runCmd(argv[0], argv[1:]...)
+		// Loop again: stay in the way selector.
 	}
 }
 
@@ -225,11 +231,7 @@ outer:
 				continue
 			}
 			a := ordered[n-1]
-			argv, ok := selectWay(a.label, a.ways, item)
-			if !ok {
-				continue
-			}
-			runCmd(argv[0], argv[1:]...)
+			selectAndRun(a.label, a.ways, item)
 		}
 	}
 }
