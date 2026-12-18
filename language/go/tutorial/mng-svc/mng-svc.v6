@@ -84,7 +84,14 @@ func runCmd(name string, args ...string) {
 	cmd.Stderr = os.Stderr
 	_ = cmd.Run()
 }
+
+// shCmd wraps a shell script with positional params.
+// $1, $2, ... are the args; $0 is "sh". The script uses them explicitly.
 func shCmd(script string, args ...string) []string {
+	return append([]string{"sh", "-c", script, "sh"}, args...)
+}
+
+func shCmdOld(script string, args ...string) []string {
 	return append([]string{"sh", "-c", script + ` "$@"`, "sh"}, args...)
 }
 

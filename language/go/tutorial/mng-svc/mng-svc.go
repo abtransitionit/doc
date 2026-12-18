@@ -12,6 +12,8 @@ import (
 
 var reader = bufio.NewReader(os.Stdin)
 
+// prompt prints label and reads one line from stdin.
+// Leading/trailing whitespace and the trailing newline are stripped.
 func prompt(label string) (string, error) {
 	fmt.Print(label)
 	line, err := reader.ReadString('\n')
@@ -20,11 +22,17 @@ func prompt(label string) (string, error) {
 
 // ---- generic picker ----
 
+// pickEntry is one numbered option in a picker.
+// resolve returns the value (e.g. a service or module name) for that entry.
 type pickEntry struct {
 	label   string
 	resolve func() string
 }
 
+// picker describes a reusable "select one item" menu.
+// entries are the numbered presets; custom (optional) adds a "custom" entry
+// at position len(entries)+1; freeform (optional) post-processes raw input
+// that was not a number, letting the user type a name directly.
 type picker struct {
 	title      string
 	promptText string
@@ -34,6 +42,9 @@ type picker struct {
 	freeform   func(string) string
 }
 
+// pick renders the picker menu and returns the chosen value.
+// The bool is true on a valid selection, false if the user pressed "b" to go back.
+// "q" exits the process; an empty line returns the configured default.
 func (p *picker) pick() (string, bool) {
 	fmt.Println()
 	fmt.Printf("=== %s ===\n", p.title)
@@ -72,19 +83,32 @@ func (p *picker) pick() (string, bool) {
 
 // ---- generic action ----
 
+// actionScope declares whether an action acts on the currently selected item
+// (scopeTarget) or on all items of the resource kind (scopeGroup).
 type actionScope int
 
 const (
-	scopeTarget actionScope = iota // operates on the currently selected item
-	scopeGroup                     // operates on all items of this kind
+	scopeTarget actionScope = iota
+	scopeGroup
 )
 
+// action is one numbered entry in a resource menu.
+// argv builds the command line (program + args) to execute for the given item.
 type action struct {
 	label string
 	argv  func(item string) []string
 	scope actionScope
 }
 
+// shCmd wraps a shell script for exec with positional parameters.
+// $1, $2, ... are the supplied args and $0 is "sh"; the script must reference
+// them explicitly (do not interpolate untrusted data into script text).
+func shCmd(script string, args ...string) []string {
+	return append([]string{"sh", "-c", script, "sh"}, args...)
+}
+
+// runCmd executes a command attached to the terminal so sudo prompts work.
+// Errors are intentionally ignored; exit codes are not propagated.
 func runCmd(name string, args ...string) {
 	cmd := exec.Command(name, args...)
 	cmd.Stdin = os.Stdin
@@ -93,9 +117,13 @@ func runCmd(name string, args ...string) {
 	_ = cmd.Run()
 }
 
+// runResource drives the select-then-act loop for one resource kind.
+// It picks an item via the picker, renders actions grouped by scope with
+// continuous numbering, and runs the chosen action in a loop until the user
+// presses "b" (re-pick) or "q" (quit).
 func runResource(kind string, p *picker, acts []action) {
 	kindLower := strings.ToLower(kind)
-	kindPluralLower := strings.ToLower(kind + "s") // simple English plural; fine for our two kinds
+	kindPluralLower := strings.ToLower(kind + "s")
 
 outer:
 	for {
@@ -110,7 +138,6 @@ outer:
 			fmt.Printf("Selected %s: %s\n", kindLower, item)
 			fmt.Println()
 
-			// Render menu grouped by scope, continuous numbering.
 			var ordered []action
 			for _, scope := range []actionScope{scopeTarget, scopeGroup} {
 				var inScope []action
@@ -123,7 +150,7 @@ outer:
 					continue
 				}
 				if scope == scopeTarget {
-					fmt.Printf("--- Specific %s ---\n", kindLower)
+					fmt.Printf("--- Specific %s → %s ---\n", kindLower, item)
 				} else {
 					fmt.Printf("--- All %s ---\n", kindPluralLower)
 				}
@@ -158,8 +185,10 @@ outer:
 	}
 }
 
-// ---- service config ----
+// ---- service ----
 
+// normalizeService strips an optional ".service" suffix and appends it back,
+// defaulting to "mxtest.service" when the input is empty.
 func normalizeService(name string) string {
 	name = strings.TrimSuffix(name, ".service")
 	if name == "" {
@@ -168,6 +197,7 @@ func normalizeService(name string) string {
 	return name + ".service"
 }
 
+// servicePicker is the picker used to choose which systemd unit to manage.
 var servicePicker = &picker{
 	title:      "Select service",
 	promptText: "Service [1]",
@@ -184,6 +214,7 @@ var servicePicker = &picker{
 	freeform: normalizeService,
 }
 
+// actionsService lists the actions available for a selected service.
 var actionsService = []action{
 	{"start", func(s string) []string { return []string{"sudo", "systemctl", "start", s} }, scopeTarget},
 	{"stop", func(s string) []string { return []string{"sudo", "systemctl", "stop", s} }, scopeTarget},
@@ -205,8 +236,9 @@ var actionsService = []action{
 	}, scopeGroup},
 }
 
-// ---- kernel module config ----
+// ---- kernel module ----
 
+// kernelModulePicker chooses which kernel module to act on.
 var kernelModulePicker = &picker{
 	title:      "Select kernel module",
 	promptText: "Module [1]",
@@ -225,27 +257,101 @@ var kernelModulePicker = &picker{
 	},
 }
 
+// actionsKernelModule lists the actions available for a selected module.
 var actionsKernelModule = []action{
 	{"Load", func(m string) []string { return []string{"sudo", "modprobe", m} }, scopeTarget},
 	{"Unload", func(m string) []string { return []string{"sudo", "modprobe", "-r", m} }, scopeTarget},
 	{"Info", func(m string) []string { return []string{"modinfo", m} }, scopeTarget},
 	{"Is-loaded", func(m string) []string {
-		return []string{"sh", "-c", `lsmod | grep -w -- "$1" || echo "(not loaded)"`, "sh", m}
+		return shCmd(`lsmod | grep -w -- "$1" || echo "(not loaded)"`, m)
 	}, scopeTarget},
 	{"List loaded modules", func(_ string) []string { return []string{"lsmod"} }, scopeGroup},
 	{"List installed modules", func(_ string) []string {
-		return []string{"sh", "-c", `ls /lib/modules/$(uname -r)/kernel | head -50`}
+		return shCmd(`find /lib/modules/$(uname -r)/kernel -type f -name '*.ko*' | sed 's|.*/||;s|\.ko.*||' | sort | ${PAGER:-less}`)
+	}, scopeGroup},
+}
+
+// ---- kernel parameter ----
+
+// kernelParamPicker chooses which sysctl key to inspect or change.
+var kernelParamPicker = &picker{
+	title:      "Select kernel parameter",
+	promptText: "Parameter [1]",
+	defaultVal: "vm.swappiness",
+	entries: []pickEntry{
+		{"vm.swappiness (default)", func() string { return "vm.swappiness" }},
+		{"net.ipv4.ip_forward", func() string { return "net.ipv4.ip_forward" }},
+		{"net.core.somaxconn", func() string { return "net.core.somaxconn" }},
+		{"kernel.sysrq", func() string { return "kernel.sysrq" }},
+		{"fs.inotify.max_user_watches", func() string { return "fs.inotify.max_user_watches" }},
+	},
+	custom: func() string {
+		name, _ := prompt("Enter parameter name (e.g. net.ipv4.tcp_syncookies): ")
+		if name == "" {
+			name = "vm.swappiness"
+		}
+		return name
+	},
+}
+
+// actionsKernelParam lists the actions for a selected sysctl key.
+// Some actions prompt for a value at selection time inside their argv closure.
+var actionsKernelParam = []action{
+	{"Get current value", func(k string) []string {
+		return []string{"sysctl", k}
+	}, scopeTarget},
+	{"Set (runtime only)", func(k string) []string {
+		v, _ := prompt("New value: ")
+		if v == "" {
+			return []string{"echo", "(cancelled)"}
+		}
+		return []string{"sudo", "sysctl", "-w", k + "=" + v}
+	}, scopeTarget},
+	{"Set (persistent)", func(k string) []string {
+		v, _ := prompt("New value: ")
+		if v == "" {
+			return []string{"echo", "(cancelled)"}
+		}
+		return shCmd(`printf '%s = %s\n' "$1" "$2" | sudo tee "/etc/sysctl.d/99-zz-custom-$1.conf" >/dev/null && sudo sysctl --system`, k, v)
+	}, scopeTarget},
+	{"Remove persistent override", func(k string) []string {
+		return shCmd(`sudo rm -f "/etc/sysctl.d/99-zz-custom-$1.conf" && sudo sysctl --system`, k)
+	}, scopeTarget},
+	{"Show in config files", func(k string) []string {
+		return shCmd(`grep -rHn -- "$1" /etc/sysctl.conf /etc/sysctl.d/ 2>/dev/null || echo "(no config entries)"`, k)
+	}, scopeTarget},
+	{"List all (current)", func(_ string) []string {
+		return shCmd(`sysctl -a 2>/dev/null | ${PAGER:-less}`)
+	}, scopeGroup},
+	{"List matching", func(_ string) []string {
+		pat, _ := prompt("Pattern (e.g. net.ipv4): ")
+		if pat == "" {
+			return []string{"echo", "(cancelled)"}
+		}
+		return shCmd(`sysctl -a 2>/dev/null | grep -- "$1" | ${PAGER:-less}`, pat)
+	}, scopeGroup},
+	{"Show all config files", func(_ string) []string {
+		return shCmd(`for f in /etc/sysctl.conf /etc/sysctl.d/*.conf; do [ -f "$f" ] && echo "=== $f ===" && cat "$f"; done`)
+	}, scopeGroup},
+	{"List drop-in files", func(_ string) []string {
+		return shCmd(`ls -la /etc/sysctl.d/ 2>/dev/null || echo "(no drop-ins)"`)
+	}, scopeGroup},
+	{"Reload all config files", func(_ string) []string {
+		return []string{"sudo", "sysctl", "--system"}
 	}, scopeGroup},
 }
 
 // ---- main ----
 
+// main runs the top-level menu: choose a resource kind (service, module,
+// parameter) and hand off to runResource, or quit.
 func main() {
 	for {
 		fmt.Println()
 		fmt.Println("=== Main ===")
 		fmt.Println("1) service")
 		fmt.Println("2) kernel module")
+		fmt.Println("3) kernel parameter")
 		fmt.Println("q) quit")
 
 		c, err := prompt("Choice: ")
@@ -261,6 +367,8 @@ func main() {
 			runResource("Service", servicePicker, actionsService)
 		case "2":
 			runResource("Kernel Module", kernelModulePicker, actionsKernelModule)
+		case "3":
+			runResource("Kernel Parameter", kernelParamPicker, actionsKernelParam)
 		default:
 			fmt.Println("Invalid")
 		}
