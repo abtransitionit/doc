@@ -93,7 +93,7 @@ var actions = []action{
 
 func runCmd(name string, args ...string) {
 	cmd := exec.Command(name, args...)
-	cmd.Stdin = os.Stdin
+	cmd.Stdin = os.Stdin // cmd.Stdin = os.Stdin -> cmd.Stdin = nil ... to be able to test
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	_ = cmd.Run()

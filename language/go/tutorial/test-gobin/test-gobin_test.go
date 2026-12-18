@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -26,10 +25,11 @@ func TestCLI_Valid(t *testing.T) {
 	t.Parallel()
 
 	// GIVEN
-	binary := os.Getenv("CLI_BIN")
-	if binary == "" {
-		t.Fatal("Set CLI_BIN to the compiled binary path")
-	}
+	binary := "/tmp/mng-svc-linux"
+	// binary := os.Getenv("CLI_BIN")
+	// if binary == "" {
+	// 	t.Fatal("Set CLI_BIN to the compiled binary path")
+	// }
 
 	scenarios := []Scenario{
 		{
@@ -69,7 +69,8 @@ func TestCLI_Valid(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 
-			cmd := exec.CommandContext(ctx, binary)
+			// cmd := exec.CommandContext(ctx, binary)
+			cmd := exec.CommandContext(ctx, "ssh", "o1u", binary)
 			cmd.Stdin = strings.NewReader(tc.Input)
 
 			var stdout bytes.Buffer

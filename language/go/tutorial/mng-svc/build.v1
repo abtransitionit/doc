@@ -14,24 +14,28 @@ lSOURCE_FILE_PATH="${HOME}/${lSOURCE_FILE_NAME}"
 
 for fn in info error warn ok intent debug exists_file exists_folder; do
   command -v "${fn}" >/dev/null || {
-    echo "missing function ${fn} in ${lHELPER_FILE}" >&2
+    echo "missing function ${fn} in ${lSOURCE_FILE_PATH}" >&2
     exit 1
   }
 done
 
 
 # ---------- define hard-coded vars --------------------------
+lREMOTE_HOST="o1u"
+
+# ---------- define agent-input vars --------------------------
 
 # lPRJ_GIT_URL="github.com/abtransitionit"
 lPRJ_WKSPC="${HOME}/wkspc/git/doc/language/go/tutorial"
 lPRJ_FOLDER_PATH="${lPRJ_WKSPC}/manage-service"
-lSRC_FILENAME="manage-svc.go"
-lREMOTE_HOST="o1u"
-lREMOTE_DST_PATH="/tmp/manage-svc-linux"
 
-# define var
+lSRC_FILENAME="manage-svc.go"
+lBIN_NAME="${lSRC_FILENAME%.go}-linux"
 lSRC_FULLPATH="${lPRJ_FOLDER_PATH}/${lSRC_FILENAME}"
-lDST_FULLPATH="/tmp/manage-svc-linux"
+
+# ---------- define calculated vars --------------------------
+lDST_FULLPATH="/tmp/${lBIN_NAME}"
+lREMOTE_DST_PATH="/tmp/${lBIN_NAME}"
 
 # define var
 CFG_TARGET=(
