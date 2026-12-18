@@ -30,9 +30,6 @@ type pickEntry struct {
 }
 
 // picker describes a reusable "select one item" menu.
-// entries are the numbered presets; custom (optional) adds a "custom" entry
-// at position len(entries)+1; freeform (optional) post-processes raw input
-// that was not a number, letting the user type a name directly.
 type picker struct {
 	title      string
 	promptText string
@@ -92,12 +89,29 @@ const (
 	scopeGroup
 )
 
-// action is one numbered entry in a resource menu.
-// argv builds the command line (program + args) to execute for the given item.
-type action struct {
+// way is one implementation of an action: a label (optional) and an argv builder.
+type way struct {
 	label string
 	argv  func(item string) []string
+}
+
+// action is one numbered entry in a resource menu.
+// ways holds one or more implementations; when there are several, the user
+// is prompted to pick one at invocation time.
+type action struct {
+	label string
+	ways  []way
 	scope actionScope
+}
+
+// act builds a single-way action (no prompt when invoked).
+func act(label string, scope actionScope, argv func(item string) []string) action {
+	return action{label, []way{{"", argv}}, scope}
+}
+
+// actMulti builds a multi-way action; the user is prompted to choose a way.
+func actMulti(label string, scope actionScope, ways ...way) action {
+	return action{label, ways, scope}
 }
 
 // shCmd wraps a shell script for exec with positional parameters.
@@ -117,10 +131,43 @@ func runCmd(name string, args ...string) {
 	_ = cmd.Run()
 }
 
+// selectWay returns the argv to run for the given action.
+// One way: returned directly, no prompt. Several: the user is prompted.
+// Returns (nil, false) if the user chose "b" to cancel.
+func selectWay(label string, ways []way, item string) ([]string, bool) {
+	if len(ways) == 1 {
+		return ways[0].argv(item), true
+	}
+	fmt.Println()
+	fmt.Printf("=== %s — choose a way ===\n", label)
+	for i, w := range ways {
+		l := w.label
+		if l == "" {
+			l = fmt.Sprintf("way %d", i+1)
+		}
+		fmt.Printf("%d) %s\n", i+1, l)
+	}
+	fmt.Println("b) back")
+
+	for {
+		c, _ := prompt("Way: ")
+		if c == "b" || c == "" {
+			return nil, false
+		}
+		n, err := strconv.Atoi(c)
+		if err != nil || n < 1 || n > len(ways) {
+			fmt.Println("Invalid")
+			continue
+		}
+		return ways[n-1].argv(item), true
+	}
+}
+
 // runResource drives the select-then-act loop for one resource kind.
 // It picks an item via the picker, renders actions grouped by scope with
-// continuous numbering, and runs the chosen action in a loop until the user
-// presses "b" (re-pick) or "q" (quit).
+// continuous numbering (the Specific header names the selected item),
+// and runs the chosen action (or lets the user pick a way when multiple exist)
+// until the user presses "b" (re-pick) or "q".
 func runResource(kind string, p *picker, acts []action) {
 	kindLower := strings.ToLower(kind)
 	kindPluralLower := strings.ToLower(kind + "s")
@@ -134,8 +181,6 @@ outer:
 		for {
 			fmt.Println()
 			fmt.Printf("=== %s Management ===\n", kind)
-			fmt.Println()
-			fmt.Printf("Selected %s: %s\n", kindLower, item)
 			fmt.Println()
 
 			var ordered []action
@@ -179,7 +224,11 @@ outer:
 				fmt.Println("Invalid")
 				continue
 			}
-			argv := ordered[n-1].argv(item)
+			a := ordered[n-1]
+			argv, ok := selectWay(a.label, a.ways, item)
+			if !ok {
+				continue
+			}
 			runCmd(argv[0], argv[1:]...)
 		}
 	}
@@ -216,24 +265,29 @@ var servicePicker = &picker{
 
 // actionsService lists the actions available for a selected service.
 var actionsService = []action{
-	{"start", func(s string) []string { return []string{"sudo", "systemctl", "start", s} }, scopeTarget},
-	{"stop", func(s string) []string { return []string{"sudo", "systemctl", "stop", s} }, scopeTarget},
-	{"restart", func(s string) []string { return []string{"sudo", "systemctl", "restart", s} }, scopeTarget},
-	{"is-active", func(s string) []string { return []string{"systemctl", "is-active", s} }, scopeTarget},
-	{"is-enabled", func(s string) []string { return []string{"systemctl", "is-enabled", s} }, scopeTarget},
-	{"is-failed", func(s string) []string { return []string{"systemctl", "is-failed", s} }, scopeTarget},
-	{"status", func(s string) []string { return []string{"sudo", "systemctl", "status", "--no-pager", s} }, scopeTarget},
-	{"logs", func(s string) []string { return []string{"sudo", "journalctl", "-u", s, "-n", "30", "--no-pager"} }, scopeTarget},
-	{"reset-failed", func(s string) []string { return []string{"sudo", "systemctl", "reset-failed", s} }, scopeTarget},
-	{"list all services", func(_ string) []string {
-		return []string{"systemctl", "list-units", "--type=service", "--all", "--no-pager"}
-	}, scopeGroup},
-	{"list running services", func(_ string) []string {
+	act("start", scopeTarget, func(s string) []string { return []string{"sudo", "systemctl", "start", s} }),
+	act("stop", scopeTarget, func(s string) []string { return []string{"sudo", "systemctl", "stop", s} }),
+	act("restart", scopeTarget, func(s string) []string { return []string{"sudo", "systemctl", "restart", s} }),
+	act("is-active", scopeTarget, func(s string) []string { return []string{"systemctl", "is-active", s} }),
+	act("is-enabled", scopeTarget, func(s string) []string { return []string{"systemctl", "is-enabled", s} }),
+	act("is-failed", scopeTarget, func(s string) []string { return []string{"systemctl", "is-failed", s} }),
+	act("status", scopeTarget, func(s string) []string { return []string{"sudo", "systemctl", "status", "--no-pager", s} }),
+	act("logs", scopeTarget, func(s string) []string { return []string{"sudo", "journalctl", "-u", s, "-n", "30", "--no-pager"} }),
+	act("reset-failed", scopeTarget, func(s string) []string { return []string{"sudo", "systemctl", "reset-failed", s} }),
+	actMulti("list all services", scopeGroup,
+		way{"systemctl list-units (native)", func(_ string) []string {
+			return []string{"systemctl", "list-units", "--type=service", "--all", "--no-pager"}
+		}},
+		way{"service --status-all (sysv)", func(_ string) []string {
+			return shCmd(`service --status-all`)
+		}},
+	),
+	act("list running services", scopeGroup, func(_ string) []string {
 		return []string{"systemctl", "list-units", "--type=service", "--state=running", "--no-pager"}
-	}, scopeGroup},
-	{"list failed services", func(_ string) []string {
+	}),
+	act("list failed services", scopeGroup, func(_ string) []string {
 		return []string{"systemctl", "list-units", "--type=service", "--state=failed", "--no-pager"}
-	}, scopeGroup},
+	}),
 }
 
 // ---- kernel module ----
@@ -259,16 +313,21 @@ var kernelModulePicker = &picker{
 
 // actionsKernelModule lists the actions available for a selected module.
 var actionsKernelModule = []action{
-	{"Load", func(m string) []string { return []string{"sudo", "modprobe", m} }, scopeTarget},
-	{"Unload", func(m string) []string { return []string{"sudo", "modprobe", "-r", m} }, scopeTarget},
-	{"Info", func(m string) []string { return []string{"modinfo", m} }, scopeTarget},
-	{"Is-loaded", func(m string) []string {
+	act("Load", scopeTarget, func(m string) []string { return []string{"sudo", "modprobe", m} }),
+	act("Unload", scopeTarget, func(m string) []string { return []string{"sudo", "modprobe", "-r", m} }),
+	act("Info", scopeTarget, func(m string) []string { return []string{"modinfo", m} }),
+	act("Is-loaded", scopeTarget, func(m string) []string {
 		return shCmd(`lsmod | grep -w -- "$1" || echo "(not loaded)"`, m)
-	}, scopeTarget},
-	{"List loaded modules", func(_ string) []string { return []string{"lsmod"} }, scopeGroup},
-	{"List installed modules", func(_ string) []string {
-		return shCmd(`find /lib/modules/$(uname -r)/kernel -type f -name '*.ko*' | sed 's|.*/||;s|\.ko.*||' | sort | ${PAGER:-less}`)
-	}, scopeGroup},
+	}),
+	act("List loaded modules", scopeGroup, func(_ string) []string { return []string{"lsmod"} }),
+	actMulti("List installed modules", scopeGroup,
+		way{"find + sed (clean list, paged)", func(_ string) []string {
+			return shCmd(`find /lib/modules/$(uname -r)/kernel -type f -name '*.ko*' | sed 's|.*/||;s|\.ko.*||' | sort | ${PAGER:-less}`)
+		}},
+		way{"ls -R (raw tree)", func(_ string) []string {
+			return shCmd(`ls -R /lib/modules/$(uname -r)/`)
+		}},
+	),
 }
 
 // ---- kernel parameter ----
@@ -297,48 +356,48 @@ var kernelParamPicker = &picker{
 // actionsKernelParam lists the actions for a selected sysctl key.
 // Some actions prompt for a value at selection time inside their argv closure.
 var actionsKernelParam = []action{
-	{"Get current value", func(k string) []string {
+	act("Get current value", scopeTarget, func(k string) []string {
 		return []string{"sysctl", k}
-	}, scopeTarget},
-	{"Set (runtime only)", func(k string) []string {
+	}),
+	act("Set (runtime only)", scopeTarget, func(k string) []string {
 		v, _ := prompt("New value: ")
 		if v == "" {
 			return []string{"echo", "(cancelled)"}
 		}
 		return []string{"sudo", "sysctl", "-w", k + "=" + v}
-	}, scopeTarget},
-	{"Set (persistent)", func(k string) []string {
+	}),
+	act("Set (persistent)", scopeTarget, func(k string) []string {
 		v, _ := prompt("New value: ")
 		if v == "" {
 			return []string{"echo", "(cancelled)"}
 		}
 		return shCmd(`printf '%s = %s\n' "$1" "$2" | sudo tee "/etc/sysctl.d/99-zz-custom-$1.conf" >/dev/null && sudo sysctl --system`, k, v)
-	}, scopeTarget},
-	{"Remove persistent override", func(k string) []string {
+	}),
+	act("Remove persistent override", scopeTarget, func(k string) []string {
 		return shCmd(`sudo rm -f "/etc/sysctl.d/99-zz-custom-$1.conf" && sudo sysctl --system`, k)
-	}, scopeTarget},
-	{"Show in config files", func(k string) []string {
+	}),
+	act("Show in config files", scopeTarget, func(k string) []string {
 		return shCmd(`grep -rHn -- "$1" /etc/sysctl.conf /etc/sysctl.d/ 2>/dev/null || echo "(no config entries)"`, k)
-	}, scopeTarget},
-	{"List all (current)", func(_ string) []string {
+	}),
+	act("List all (current)", scopeGroup, func(_ string) []string {
 		return shCmd(`sysctl -a 2>/dev/null | ${PAGER:-less}`)
-	}, scopeGroup},
-	{"List matching", func(_ string) []string {
+	}),
+	act("List matching", scopeGroup, func(_ string) []string {
 		pat, _ := prompt("Pattern (e.g. net.ipv4): ")
 		if pat == "" {
 			return []string{"echo", "(cancelled)"}
 		}
 		return shCmd(`sysctl -a 2>/dev/null | grep -- "$1" | ${PAGER:-less}`, pat)
-	}, scopeGroup},
-	{"Show all config files", func(_ string) []string {
+	}),
+	act("Show all config files", scopeGroup, func(_ string) []string {
 		return shCmd(`for f in /etc/sysctl.conf /etc/sysctl.d/*.conf; do [ -f "$f" ] && echo "=== $f ===" && cat "$f"; done`)
-	}, scopeGroup},
-	{"List drop-in files", func(_ string) []string {
+	}),
+	act("List drop-in files", scopeGroup, func(_ string) []string {
 		return shCmd(`ls -la /etc/sysctl.d/ 2>/dev/null || echo "(no drop-ins)"`)
-	}, scopeGroup},
-	{"Reload all config files", func(_ string) []string {
+	}),
+	act("Reload all config files", scopeGroup, func(_ string) []string {
 		return []string{"sudo", "sysctl", "--system"}
-	}, scopeGroup},
+	}),
 }
 
 // ---- main ----
